@@ -1,4 +1,4 @@
-name: Android Build
+name: Build TinyASR Android APK
 
 on:
   push:
@@ -6,10 +6,11 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -17,43 +18,60 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Install Rust
+      - name: Install Rust & aarch64-linux-android target
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
 
-      - name: Install NDK
-        uses: nttld/setup-ndk@v1
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
-          ndk-version: r26b
+          gradle-version: '8.7'
 
-      - name: Build Rust Library
+      - name: Locate Android NDK
+        id: ndk
+        run: |
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            NDK_DIR=$(find "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/ndk" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          fi
+          echo "NDK_DIR=$NDK_DIR"
+          echo "ndk_dir=$NDK_DIR" >> "$GITHUB_OUTPUT"
+          echo "toolchain=$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64" >> "$GITHUB_OUTPUT"
+
+      - name: Build libtinyasr.a (aarch64-linux-android)
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: ${{ steps.ndk.outputs.toolchain }}/bin/aarch64-linux-android24-clang
+          AR_aarch64_linux_android: ${{ steps.ndk.outputs.toolchain }}/bin/llvm-ar
+          CC_aarch64_linux_android: ${{ steps.ndk.outputs.toolchain }}/bin/aarch64-linux-android24-clang
         run: |
           cargo build --release --features c-api --target aarch64-linux-android
-          mkdir -p android-app/app/src/main/jniLibs/arm64-v8a
-          cp target/aarch64-linux-android/release/libtinyasr.a android-app/app/src/main/jniLibs/arm64-v8a/
+          ls -lh target/aarch64-linux-android/release/libtinyasr.a
 
-      - name: Setup Android Project
+      - name: Compile JNI shared library (libtinyasr_jni.so)
         run: |
-          # Tạo build.gradle đơn giản để GitHub có thể build APK
-          cat <<EOF > android-app/build.gradle
-          buildscript {
-              repositories { google(); mavenCentral() }
-              dependencies { classpath 'com.android.tools.build:gradle:8.2.2' }
-          }
-          allprojects {
-              repositories { google(); mavenCentral() }
-          }
-          EOF
-          
-          # Các file cấu hình khác sẽ được em push trực tiếp từ máy
-        
-      - name: Build APK
-        working-directory: android-app
-        run: ./gradlew assembleRelease
+          mkdir -p android-app/app/src/main/jniLibs/arm64-v8a
+          "${{ steps.ndk.outputs.toolchain }}/bin/aarch64-linux-android24-clang" \
+            -O3 -shared -fPIC \
+            -Iinclude \
+            android-app/jni/tinyasr_jni.c \
+            target/aarch64-linux-android/release/libtinyasr.a \
+            -llog -lm -ldl \
+            -Wl,--gc-sections \
+            -o android-app/app/src/main/jniLibs/arm64-v8a/libtinyasr_jni.so
+          "${{ steps.ndk.outputs.toolchain }}/bin/llvm-strip" --strip-unneeded \
+            android-app/app/src/main/jniLibs/arm64-v8a/libtinyasr_jni.so
+          ls -lh android-app/app/src/main/jniLibs/arm64-v8a/libtinyasr_jni.so
 
-      - name: Upload APK
+      - name: Build Android APK
+        working-directory: android-app
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+          ls -lh app/build/outputs/apk/release/
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tinyasr-app
+          name: TinyASR-apk
           path: android-app/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
