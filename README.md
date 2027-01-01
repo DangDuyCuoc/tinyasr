@@ -1,5 +1,17 @@
 # tinyasr
 
+<!-- AI-HANDOFF-SYNC:START -->
+## 📌 TinyASR Android App & Bàn Giao AI (AI Handoff)
+
+- **Phiên bản Android hiện tại:** `v1.0.0` (`versionCode: 1`, Cập nhật: `2027-01-01`)
+- **Package Name:** `com.tinyasr.app` (`minSdk: 24`, `targetSdk: 34`)
+- **CI/CD Build APK:** [`.github/workflows/android.yml`](./.github/workflows/android.yml)
+- **Lịch sử phiên bản & ghi chú kỹ thuật:** Xem chi tiết tại **[`CHANGELOG.md`](./CHANGELOG.md)**.
+- **Liên kết hệ sinh thái:** Mô hình và thư viện nhận dạng giọng nói offline INT4 Zipformer từ repo này cũng được tích hợp làm micro 2 chiều offline cho [`DangDuyCuoc/antigravity-android`](https://github.com/DangDuyCuoc/antigravity-android) (`v3.9.0+`).
+- **Quy tắc bắt buộc khi cập nhật bản mới:** Cập nhật `CHANGELOG.md` và block này trong `README.md` trong cùng commit nâng phiên bản build APK.
+<!-- AI-HANDOFF-SYNC:END -->
+
+
 **tinyasr** is a lightweight speech recognition library and collection of quantized INT4 Zipformer models bringing competitive, multilingual ASR accuracy at a tiny download size (~30–38 MiB per model) for 75 languages to every device — mobile, desktop, and browser (WebAssembly).
 
 **Integrating into your app**: [INTEGRATION.md](INTEGRATION.md)
